@@ -1,0 +1,62 @@
+import TensorCore.Turing.HMMA_884_F32_F16.comb.leanrtl
+import TensorCore.Turing.HMMA_884_F32_F16.seq.proof
+
+namespace TensorCore.Turing.hmma_884_f32_f16
+open TensorCore
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1000000
+
+private theorem carry_eq : CombRTL.Raw.carry = CycleRTL.Raw.carry := rfl
+private theorem product0_eq : CombRTL.Raw.product0 = CycleRTL.Raw.product0 := rfl
+private theorem product1_eq : CombRTL.Raw.product1 = CycleRTL.Raw.product1 := rfl
+private theorem product2_eq : CombRTL.Raw.product2 = CycleRTL.Raw.product2 := rfl
+private theorem product3_eq : CombRTL.Raw.product3 = CycleRTL.Raw.product3 := rfl
+private theorem summary_eq : CombRTL.Raw.summary = CycleRTL.Raw.summary := rfl
+private theorem sum_eq : CombRTL.Raw.sum = CycleRTL.Raw.sum := rfl
+private theorem encode_eq : CombRTL.Raw.encode = CycleRTL.Raw.encode := rfl
+
+theorem arithmetic_matches (a b : BitVec 64) (c : BitVec 16) :
+    CombRTL.fdpaRTL a b c = CycleRTL.encode (CycleRTL.accumulate (CycleRTL.prepare a b c)) := by
+  simp only [CombRTL.fdpaRTL, carry_eq, product0_eq, product1_eq, product2_eq, product3_eq, summary_eq, sum_eq, encode_eq]
+  rfl
+
+theorem matrix_connections : CombRTL.cells = CycleRTL.cells := rfl
+
+theorem fdpa_correct (a b : Block 4 16) (c : BitVec 16) :
+    CombRTL.fdpaRTL a b c = fdpaSpec a b c := by
+  rw [arithmetic_matches]
+  exact CycleProof.stage_fdpa_correct a b c
+
+theorem dpa_correct (a b : Block 4 16) (c : BitVec 16) :
+    CombRTL.dpaRTL a b c = dpaSpec a b c := by
+  rw [CombRTL.dpaRTL, fdpa_correct]
+  simp only [fdpaSpec, dpaSpec, TFDPA.fdpaPort, TFDPA.dpaPort, TFDPA.dpa,
+    profile, List.range_one, List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add]
+  rfl
+
+theorem mma_correct (a : A shape 16) (b : B shape 16) (c : Tile shape 16) :
+    CombRTL.mmaRTL a b c = mmaSpec a b c := by
+  rw [← CycleProof.staged_mma_correct]
+  unfold CombRTL.mmaRTL CycleRTL.encodeTile
+  apply RTLGeometry.pack_congr
+  intro i _
+  simp only [CombRTL.dpaRTL, matrix_connections, CycleRTL.prepareTile, CycleRTL.accumulateTile]
+  exact arithmetic_matches _ _ _
+
+theorem fdpa_trace (xs : List (Block 4 16 × Block 4 16 × BitVec 16)) (ys : List (BitVec 32)) :
+    admits (fun (a, b, c) => CombRTL.fdpaRTL a b c) xs ys ↔
+      admits (fun (a, b, c) => fdpaSpec a b c) xs ys :=
+  trace_refines (fun (a, b, c) => fdpa_correct a b c) xs ys
+
+theorem dpa_trace (xs : List (Block 4 16 × Block 4 16 × BitVec 16)) (ys : List (BitVec 32)) :
+    admits (fun (a, b, c) => CombRTL.dpaRTL a b c) xs ys ↔
+      admits (fun (a, b, c) => dpaSpec a b c) xs ys :=
+  trace_refines (fun (a, b, c) => dpa_correct a b c) xs ys
+
+theorem mma_trace (xs : List (A shape 16 × B shape 16 × Tile shape 16)) (ys : List (Tile shape 32)) :
+    admits (fun (a, b, c) => CombRTL.mmaRTL a b c) xs ys ↔
+      admits (fun (a, b, c) => mmaSpec a b c) xs ys :=
+  trace_refines (fun (a, b, c) => mma_correct a b c) xs ys
+
+end TensorCore.Turing.hmma_884_f32_f16

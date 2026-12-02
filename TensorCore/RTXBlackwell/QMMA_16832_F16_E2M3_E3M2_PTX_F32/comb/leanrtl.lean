@@ -1,0 +1,15 @@
+import TensorCore.Arithmetic.T_FDPA
+import TensorCore.RTXBlackwell.QMMA_16832_F16_E2M3_E3M2_PTX_F32.comb.spec
+
+namespace TensorCore.RTXBlackwell.qmma_16832_f16_e2m3_e3m2_ptx_f32.LeanRTL
+open TensorCore
+open TensorCore.WideMMA
+
+def rtlProfile : WideMMA.Profile := ⟨shape, ⟨8, 2, 3, 0, false⟩, ⟨8, 3, 2, 0, false⟩, ⟨32, 8, 23, 0, false⟩, ⟨32, 8, 23, 0, false⟩, 32, 25, 891, false, 0, false⟩
+abbrev prepareRTL := WideTFDPA.prepareRTL rtlProfile
+
+abbrev fdpaRTL := fdpaPort RTL.arithmetic rtlProfile prepareRTL
+abbrev dpaRTL := fdpaRTL
+abbrev mmaRTL := WideMMA.mma RTL.arithmetic rtlProfile prepareRTL
+
+end TensorCore.RTXBlackwell.qmma_16832_f16_e2m3_e3m2_ptx_f32.LeanRTL

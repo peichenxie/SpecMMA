@@ -1,0 +1,47 @@
+import TensorCore.AdaLovelace.HMMA_1688_F32_BF16.comb.spec
+import TensorCore.Basic.Pipeline
+
+namespace TensorCore.AdaLovelace.hmma_1688_f32_bf16
+open TensorCore
+
+namespace TransactionSpec
+
+abbrev Request := A shape 16 × B shape 16 × Tile shape 32
+abbrev Result := Tile shape 32
+
+def execute (req : Request) : Result :=
+  let (a, b, c) := req
+  mmaSpec a b c
+
+def trace (requests : List Request) : List Result :=
+  requests.map execute
+
+end TransactionSpec
+
+namespace CycleSpec
+open OrderedPipeline
+
+abbrev Input := OrderedPipeline.Input TransactionSpec.Request
+abbrev Output := OrderedPipeline.Output TransactionSpec.Result
+abbrev State := SpecState TransactionSpec.Request
+
+def latency : Nat := 3
+
+def empty : State := fun _ => none
+def step (s : State) (i : Input) : State := specStep s i
+def observe (s : State) : Output := specObserve latency 0 TransactionSpec.execute s
+abbrev trace := OrderedPipeline.trace step observe
+abbrev completedRequests := OrderedPipeline.completedRequests (X := TransactionSpec.Request) latency
+
+theorem refines_transactions (inputs : List Input) :
+    outputValues (trace empty inputs) = TransactionSpec.trace (completedRequests inputs) :=
+  spec_refines_transactions inputs
+
+abbrev FDPARequest := BitVec 128 × BitVec 128 × BitVec 32
+
+def completedFDPA : List FDPARequest → List (BitVec 32)
+  | (a, b, c) :: j :: k :: rest => fdpaSpec a b c :: completedFDPA (j :: k :: rest)
+  | _ => []
+
+end CycleSpec
+end TensorCore.AdaLovelace.hmma_1688_f32_bf16
