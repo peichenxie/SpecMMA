@@ -3,8 +3,11 @@ open Lake DSL
 
 package SpecMMA
 
-require leancircuit from
-  (get_config? leanHardware).getD "../LeanHardware-Translation"
+meta if (get_config? leanHardware).isSome then
+  require LeanHardware from (get_config? leanHardware).get!
+else
+  require LeanHardware from git
+    "https://github.com/hkust-zhiyao/LeanHardware" @ "main"
 
 @[default_target]
 lean_lib SpecMMA
